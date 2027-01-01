@@ -24,6 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LEAN_FILE = HERE / "MAIS_O18_InternalLob.lean"
 DOC_FILE = HERE / "MAIS-O18-progress-1.md"
+TOOLCHAIN_FILE = HERE / "lean-toolchain"
 
 ALLOWED_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -49,21 +50,53 @@ EXPECTED_DECLARATIONS = [
 ]
 
 
-def find_lean_binary() -> str:
+def read_pinned_toolchain() -> tuple[str, str]:
+    if not TOOLCHAIN_FILE.is_file():
+        raise FileNotFoundError(f"Missing pinned toolchain file: {TOOLCHAIN_FILE}")
+    toolchain = TOOLCHAIN_FILE.read_text(encoding="utf-8").strip()
+    m = re.search(r"v?(\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)$", toolchain)
+    if not m:
+        raise ValueError(f"Unrecognized lean-toolchain entry: {toolchain!r}")
+    return toolchain, m.group(1)
+
+
+def find_lean_binary() -> tuple[str, str]:
+    toolchain, expected_version = read_pinned_toolchain()
+    elan_dir = toolchain.replace("/", "--").replace(":", "---")
+    pinned_bin = Path.home() / ".elan" / "toolchains" / elan_dir / "bin" / "lean"
+
     env_bin = os.environ.get("LEAN_BIN")
     if env_bin and Path(env_bin).is_file():
-        return env_bin
-    on_path = shutil.which("lean")
-    if on_path:
-        return on_path
-    toolchains = Path.home() / ".elan" / "toolchains"
-    if toolchains.is_dir():
-        candidates = sorted(toolchains.glob("*/bin/lean"), reverse=True)
-        if candidates:
-            return str(candidates[0])
-    raise FileNotFoundError(
-        "Could not locate `lean` binary. Set LEAN_BIN or install Lean 4 via elan."
+        lean_bin = env_bin
+    elif pinned_bin.is_file():
+        lean_bin = str(pinned_bin)
+    else:
+        on_path = shutil.which("lean")
+        if on_path:
+            lean_bin = on_path
+        else:
+            raise FileNotFoundError(
+                f"Could not locate pinned Lean {expected_version} ({toolchain}). "
+                "Install it via elan or set LEAN_BIN."
+            )
+
+    ver_proc = subprocess.run(
+        [lean_bin, "--version"],
+        capture_output=True,
+        text=True,
+        check=False,
     )
+    if ver_proc.returncode != 0:
+        raise AssertionError(
+            f"Failed to query Lean version from {lean_bin}: {ver_proc.stderr}"
+        )
+    ver_out = ver_proc.stdout.strip()
+    if f"version {expected_version}" not in ver_out:
+        raise AssertionError(
+            f"Lean version mismatch: lean-toolchain pins {expected_version} ({toolchain}), "
+            f"but {lean_bin} reported: {ver_out}"
+        )
+    return lean_bin, expected_version
 
 
 def strip_lean_comments(src: str) -> str:
@@ -105,8 +138,8 @@ def check_lean_source() -> int:
     return len(forbidden)
 
 
-def check_lean_compile_and_axioms() -> int:
-    lean_bin = find_lean_binary()
+def check_lean_compile_and_axioms() -> tuple[int, str]:
+    lean_bin, expected_version = find_lean_binary()
     proc = subprocess.run(
         [lean_bin, "--trust=0", str(LEAN_FILE)],
         capture_output=True,
@@ -139,7 +172,7 @@ def check_lean_compile_and_axioms() -> int:
     if missing:
         raise AssertionError(f"Missing #print axioms output for: {missing}")
 
-    return len(seen)
+    return len(seen), expected_version
 
 
 def check_polynomial_arithmetic() -> int:
@@ -216,12 +249,12 @@ def check_markdown_hygiene() -> int:
 
 def main() -> int:
     n_src = check_lean_source()
-    n_decls = check_lean_compile_and_axioms()
+    n_decls, lean_version = check_lean_compile_and_axioms()
     n_arith = check_polynomial_arithmetic()
     n_md = check_markdown_hygiene()
     print(
         f"PASS: Lean source hygiene ({n_src} forbidden patterns absent); "
-        f"Lean --trust=0 ({n_decls}/{len(EXPECTED_DECLARATIONS)} declarations, standard axioms only); "
+        f"Lean {lean_version} --trust=0 ({n_decls}/{len(EXPECTED_DECLARATIONS)} declarations, standard axioms only); "
         f"finite arithmetic ({n_arith} checks); "
         f"Markdown/link hygiene ({n_md} checks)."
     )

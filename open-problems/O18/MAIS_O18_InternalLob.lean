@@ -19,30 +19,34 @@ Main theorems formalized:
 4. `tail_qd_from_unguarded` (Corollary 1c):
    Variant deriving tail quantifier distribution from unguarded quantifier
    distribution plus a uniform guard-proof budget `deltaGt`.
-5. `inner_outer_barrier` and `friedman_pudlak_empty_c` (Theorem 2 & Cor. 2a):
-   Unconditional impossibility when `b(k) >= ell_S(Con_{a(k)})` infinitely often;
-   under any upper bound `ell_S(Con_n) <= bound n`, the admissible set of `c`
-   is empty whenever `b(k) >= bound(a(k))` infinitely often.
-6. `pointwise_soundness_from_consistency`, `output_outer_barrier`,
-   `output_outer_numeric_bound`, and `polynomial_degree_lower_bound`
-   (Theorem 3 & Cor. 3a-3b):
-   Pointwise length transfer from consistency alone, bounded Godel-sentence
-   barrier `b(k) < ell_S(G_c(k)) + toll(k)`, and polynomial degree floor
-   `d_b <= d_0 * d_c`.
+5. `pointwise_soundness_from_consistency`, `inner_outer_barrier`, and
+   `friedman_pudlak_empty_c` (Lemma 2.1, Theorem 2 & Cor. 2a):
+   Pointwise proof-length transfer from consistency alone; unconditional
+   impossibility when `b(k) >= ell_S(Con_{a(k)})` infinitely often; under any
+   upper bound `ell_S(Con_n) <= bound n`, the admissible set of `c` is empty
+   whenever `b(k) >= bound(a(k))` infinitely often.
+6. `output_outer_barrier`, `output_outer_numeric_bound`, and
+   `polynomial_degree_lower_bound` (Theorem 3 & Cor. 3a-3b):
+   Bounded Godel-sentence barrier (Theorem 3), numeric outer-budget bound
+   taking cheap weakening as the hypothesis `h_cheap` (Corollary 3a), and a
+   standalone `Nat` arithmetic lemma for the polynomial degree floor
+   `d_b <= d_0 * d_c` (Corollary 3b).
 7. `intensional_sensitivity_inner`, `intensional_sensitivity_outer`, and
-   `intensional_sensitivity_output` (Theorem 4):
+   `intensional_sensitivity_output` (Theorem 4(1)-(3)):
    All three budget slots `(a, b, c)` are individually intensionally sensitive;
-   tampering with any one representation (preserving all standard values) breaks
-   MAIS-O18, extending MAIS-P2 from the Lob rule to the internal Lob axiom.
+   the tampered-budget constructions are carried out in the note and enter Lean
+   via hypotheses (`h_ant`, `h_jump`, `h_top_ant`, `h_c_guard`).
 8. `sufficient_system_consistent_model`, `barrier_system_witness`, and
    `intensional_system_consistent_model`:
-   Explicit sorry-free models certifying non-vacuity and joint consistency of
-   all three axiom interfaces.
+   Explicit sorry-free inhabitants certifying that all three axiom interfaces
+   are jointly consistent and inhabited. (`kripkeSufficientModel` and
+   `truthBarrierModel` discard budgets, so they witness consistency and
+   inhabitability rather than nontrivial proof-length content.)
 -/
 
 namespace MaisO18
 
-/-! ## Part 1: Sufficient Criterion (Theorems 1, Corollaries 1a-1c) -/
+/-! ## Part 1: Sufficient Criterion (Theorem 1, Corollaries 1a-1c) -/
 
 /-- Axiomatic interface capturing the standing conventions of MAIS-A1 (Sections 2.2-2.3)
     and MAIS-P2 for represented budgets and bounded provability. -/
@@ -489,8 +493,11 @@ theorem internal_bounded_lob_simplified
 /-- Corollary 1b (Polynomial triples under a certified polynomial expansion bound):
     Given `b`, a certified upper bound `E(g) <=*_S eBound`, and polynomial dominance
     certificates into `a` and `c`, `(a, b, c)` is admissible. In particular, when
-    `b(k) = k^d` and `E(m) <=*_S C * m^e`, `g = k^d + 4*lam <=*_S 2*k^d`, so
-    `a(k) = c(k) = (C * 2^e + 2) * k^(d*e)` is admissible (equal degree `d` if `e = 1`). -/
+    `b(k) = k^d` (`d >= 1`), `lam <=*_S k`, and `E(m) <=*_S C * m^e` (`C, e >= 1`),
+    `polynomial_budget_arithmetic` below verifies `g = k^d + 4*lam <= 5*k^d` and
+    `k^d + C * (k^d + 4*lam)^e + 6*lam <= (C * 5^e + 7) * k^(d*e)`, so
+    `a(k) = c(k) = (C * 5^e + 7) * k^(d*e)` is admissible (equal degree `d` if `e = 1`),
+    once those `Nat` inequalities are formalized internally as `leSstar` certificates. -/
 theorem internal_bounded_lob_polynomial
     (h_lam_unb : ∀ A : Nat, S.leSstar (S.constB A) S.lam)
     (b a c eBound : S.Budget)
@@ -593,11 +600,12 @@ theorem tail_qd_from_unguarded
   exact gt_mp h2 (h_guard K)
 
 
-/-! ## Part 2: Unconditional Impossibility Barriers (Theorems 2 & 3) -/
+/-! ## Part 2: Unconditional Impossibility Barriers (Lemma 2.1, Theorems 2 & 3) -/
 
-/-- Minimal interface for the unconditional impossibility barriers (Theorems 2 and 3).
-    Only consistency, specialization, bounded Sigma_1 completeness, and finite checking
-    are needed; no Sigma_1-soundness assumption is used. -/
+/-- Minimal interface for the unconditional impossibility barriers (Lemma 2.1,
+    Theorems 2 and 3). Only consistency, specialization, bounded Sigma_1
+    completeness, and finite checking are needed; no Sigma_1-soundness assumption
+    is used. -/
 structure BarrierSystem where
   Sent : Type
   Form1 : Type
@@ -635,7 +643,7 @@ def Admissible (a b c : S.Budget) : Prop :=
   ∀ p : S.Form1, ∃ K : Nat,
     S.ProvForallGt K (S.imp1 (S.box1 b (S.imp1 (S.box1 a p) p)) (S.box1 c p))
 
-/-- Theorem 3a (Pointwise proof-length transfer from consistency alone):
+/-- Lemma 2.1 (Pointwise proof-length transfer from consistency alone):
     Admissibility implies that for every `p` and all large standard `k`,
     a `<= b(k)` proof of `Box_{a(k)} p(k) -> p(k)` forces a `<= c(k)` proof of `p(k)`. -/
 theorem pointwise_soundness_from_consistency
@@ -684,7 +692,7 @@ theorem friedman_pudlak_empty_c
   rcases h_io K with ⟨k, hk, hN, hle⟩
   exact hK k hk (S.provLe_mono hle (h_fp (S.eval a k) hN))
 
-/-- Theorem 3b (Output-vs-outer impossibility barrier via the bounded Godel fixed point):
+/-- Theorem 3 (Output-vs-outer impossibility barrier via the bounded Godel fixed point):
     For any fixed point `G_c` satisfying `G_c(k) <-> not Box_{c(k)} G_c(k)` in `S`,
     `G_c(k)` has no proof of length `<= c(k)`, and admissibility forces
     `Box_{a(k)} G_c(k) -> G_c(k)` to have no proof of length `<= b(k)` for all large `k`. -/
@@ -705,9 +713,10 @@ theorem output_outer_barrier
   rcases S.pointwise_soundness_from_consistency h_adm G_c with ⟨K, hK⟩
   exact ⟨K, fun k hk h_ant => h_no_short k (hK k hk h_ant)⟩
 
-/-- Corollary 3a (Combining Lemma 3.3 / cheap weakening with the bounded Godel barrier):
-    If `G_c(k)` has an `S`-proof of length `<= M(k)` and weakening adds at most `toll(k)`,
-    then `b(k) < M(k) + toll(k)` for all sufficiently large `k`. -/
+/-- Corollary 3a (Numeric outer-budget bound under a cheap-weakening hypothesis):
+    If `G_c(k)` has an `S`-proof of length `<= M(k)` and weakening adds at most `toll(k)`
+    (supplied here as the hypothesis `h_cheap` rather than derived from a concrete proof
+    calculus), then `b(k) < M(k) + toll(k)` for all sufficiently large `k`. -/
 theorem output_outer_numeric_bound
     {a b c : S.Budget} (h_adm : S.Admissible a b c)
     (G_c : S.Form1)
@@ -726,8 +735,10 @@ theorem output_outer_numeric_bound
     have h_ge : M k + toll k ≤ S.eval b k := Nat.le_of_not_lt h_lt
     exact hK k hk (S.provLe_mono h_ge (h_cheap k (h_G_upper k)))
 
-/-- Pure arithmetic lemma for Corollary 3b: if `k^d_b < C * k^(d_0 * d_c)` for all
-    large `k` (with `C >= 1`), then `d_b <= d_0 * d_c`. -/
+/-- Standalone `Nat` arithmetic lemma for Corollary 3b: if `k^d_b < C * k^(d_0 * d_c)`
+    for all large `k`, then `d_b <= d_0 * d_c`. (Not formally linked in Lean to
+    `output_outer_numeric_bound`; the bridge from `M(k) + toll(k) <= C * k^(d_0 * d_c)`
+    is carried out in the note.) -/
 theorem polynomial_degree_lower_bound
     (d_b d_c d_0 C K : Nat)
     (h_bound : ∀ k, K < k → k ^ d_b < C * k ^ (d_0 * d_c)) :
@@ -787,11 +798,11 @@ namespace IntensionalSystem
 
 variable (S : IntensionalSystem)
 
-/-- Theorem 4(i) (Intensional sensitivity of the inner budget `a`):
-    If `a'` makes `Box_{b(k)}(Box_{a'(k)} bot -> bot)` provable on a tail `K₀`
-    (as happens via quantifier distribution whenever `a'` is MAIS-P2's proof-search
-    fallback to `0`, agreeing with `a` at every standard `k`), then `(a', b, c)` is
-    inadmissible for EVERY `c`. -/
+/-- Theorem 4(1) (Intensional sensitivity of the inner budget `a`):
+    If `a'` satisfies the hypothesis `h_ant` that `Box_{b(k)}(Box_{a'(k)} bot -> bot)`
+    is provable on a tail `K₀` (established in the note via quantifier distribution for
+    the zero-fallback graph of MAIS-P2, which agrees with `a₀` at every standard `k`
+    and is not constructed inside Lean), then `(a', b, c)` is inadmissible for EVERY `c`. -/
 theorem intensional_sensitivity_inner
     (a' b c : S.Budget) (K₀ : Nat)
     (h_ant : S.ProvForallGt K₀ (S.box1 b (S.imp1 (S.box1 a' S.bot1) S.bot1))) :
@@ -808,12 +819,13 @@ theorem intensional_sensitivity_inner
     fun h => S.consistent (S.provLe_sound h)
   exact S.consistent (S.prov_mp (S.finite_check h_no_bot) h_inst)
 
-/-- Theorem 4(ii) (Intensional sensitivity of the outer budget `b`):
-    Even for canonical `a` and provably unbounded `c`, if `b'` jumps above
-    `c(k+1) + weakening` whenever `Box_{c(k+1)} bot` holds (agreeing with any
-    standard `b₀` on every standard `k`), then admissibility of `(a, b', c)` forces
-    `S |- ∀ k > K, Con_{c(k)} -> Con_{c(k+1)}` and hence `S |- ∀ k > K, Con_{c(k)}`
-    by PA induction, contradicting Godel's Second Incompleteness Theorem. -/
+/-- Theorem 4(2) (Intensional sensitivity of the outer budget `b`):
+    Given a provably unbounded `c` and a budget `b'` satisfying `h_jump` (established in
+    the note for the upward-jump graph agreeing with `b₀` on every standard `k`, which
+    enters here as a hypothesis rather than being constructed in Lean), admissibility of
+    `(a, b', c)` forces `S |- ∀ k > K, Con_{c(k)} -> Con_{c(k+1)}` and hence
+    `S |- ∀ k > K, Con_{c(k)}` by PA induction, contradicting Godel's Second
+    Incompleteness Theorem. -/
 theorem intensional_sensitivity_outer
     (a b' c : S.Budget)
     (h_unb : S.UnboundedInS c)
@@ -844,11 +856,12 @@ theorem intensional_sensitivity_outer
     S.pa_tail_ind h_base h_step_con
   exact S.godel_second c K h_unb h_all_con
 
-/-- Theorem 4(iii) (Intensional sensitivity of the output budget `c`):
-    Even for canonical `a` and `b` with `S |- ∀ k > K₀, Box_{b(k)}(Box_{a(k)} top -> top)`,
-    if `c'` falls back to `0` whenever `Box_{u(k)} bot` holds (so `Box_{c'(k)} top -> Con_{u(k)}`,
-    while agreeing with `c₀` on every standard `k`), then admissibility of `(a, b, c')`
-    forces `S |- ∀ k > K, Con_{u(k)}`, contradicting Godel's Second Incompleteness Theorem. -/
+/-- Theorem 4(3) (Intensional sensitivity of the output budget `c`):
+    Given a provably unbounded `u` and hypotheses `h_top_ant` and `h_c_guard`
+    (established in the note for the zero-fallback output graph `c'` agreeing with `c₀`
+    on every standard `k`, which enters here via hypotheses rather than being constructed
+    in Lean), admissibility of `(a, b, c')` forces `S |- ∀ k > K, Con_{u(k)}`,
+    contradicting Godel's Second Incompleteness Theorem. -/
 theorem intensional_sensitivity_output
     (a b c' u : S.Budget) (K₀ : Nat)
     (h_unb : S.UnboundedInS u)
@@ -869,12 +882,13 @@ theorem intensional_sensitivity_output
 end IntensionalSystem
 
 
-/-! ## Part 4: Non-Vacuity / Joint Consistency Witnesses -/
+/-! ## Part 4: Joint Consistency and Inhabitability Witnesses -/
 
 /-- Well-founded GL Kripke model on `(Nat, <)` witnessing that `SufficientSystem`
-    is jointly consistent (non-vacuous): `bot` is NOT provable, yet every axiom of
-    `SufficientSystem` (including `param_diag`, `inner_nec`, `imp_dist`, `tail_qd`)
-    holds with zero `sorry`. -/
+    is jointly consistent and inhabited: `False` is not provable on any tail, and
+    every axiom of `SufficientSystem` holds with zero `sorry`. Because `box1`
+    discards its budget argument, this witnesses consistency and inhabitability
+    rather than nontrivial proof-length dependence. -/
 def kripkeDiag (p : Nat → Nat → Prop) (k : Nat) : Nat → Prop
   | w => (∀ m, m < w → kripkeDiag p k m) → p k w
 termination_by w => w
@@ -924,9 +938,10 @@ theorem sufficient_system_consistent_model :
   intro K h
   exact h (K + 1) (Nat.lt_succ_self K) 0
 
-/-- Concrete consistent inhabitant of `BarrierSystem` (standard truth model with
-    vacuous `ProvLe := fun _ φ => φ`, proving all axioms of `BarrierSystem` are
-    jointly consistent). -/
+/-- Concrete consistent inhabitant of `BarrierSystem` (`Prov p := p`, `ProvLe _ p := p`),
+    showing that all fields of `BarrierSystem` are jointly consistent and inhabited.
+    Because `ProvLe` and `boxS`/`box1` discard the budget, theorems whose content is
+    proof length are trivial here. -/
 def truthBarrierModel : BarrierSystem where
   Sent := Prop
   Form1 := Nat → Prop
@@ -953,11 +968,12 @@ def truthBarrierModel : BarrierSystem where
   sigma1_box h := h
   finite_check h := h
 
-/-- Witness confirming `truthBarrierModel` is a non-vacuous consistent model. -/
+/-- Witness confirming `truthBarrierModel` is consistent (`¬ truthBarrierModel.Prov
+    truthBarrierModel.botS`, which reduces definitionally to `¬ False`). -/
 theorem barrier_system_witness : ¬ truthBarrierModel.Prov truthBarrierModel.botS :=
   truthBarrierModel.consistent
 
-/-! ### Non-vacuous consistent model of `IntensionalSystem` (nonstandard `Nat ⊕ Int` cut) -/
+/-! ### Consistent and inhabited model of `IntensionalSystem` (nonstandard `Nat ⊕ Int` cut) -/
 
 /-- A predicate on `Nat ⊕ Int` (standard `Nat` plus a nonstandard `Int` block)
     that is eventually constant on `Nat`, agrees with that limit near `-infty`
